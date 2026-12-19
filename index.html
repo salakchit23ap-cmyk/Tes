@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Neon Beat</title>
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://www.youtube-nocookie.com">
+<link rel="preconnect" href="https://www.google.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
@@ -112,6 +115,12 @@ label.f b{color:var(--fg);font-weight:500}
 .status.ok{color:#3dff8b} .status.err{color:#ff7a88}
 .note{margin:8px 0 0;font-size:12.5px;color:var(--dim);line-height:1.5}
 .warn{margin:8px 0 0;padding:9px 11px;border-radius:9px;font-size:12.5px;line-height:1.5;color:#ffd9a1;background:rgba(255,154,46,.1);border:1px solid rgba(255,154,46,.35)}
+.yt-results{display:grid;gap:8px;margin-top:10px;max-height:260px;overflow:auto}
+.yt-result{display:flex;gap:10px;align-items:center;width:100%;padding:8px;text-align:left;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.045);cursor:pointer}
+.yt-result:hover{border-color:var(--c0);background:rgba(25,230,255,.09)}
+.yt-result img{width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#090614}
+.yt-result span{min-width:0;font-size:13px;line-height:1.35}
+.yt-result small{display:block;color:var(--dim);margin-top:4px}
 .actions{display:flex;gap:8px;margin-top:20px}
 .actions .btn{flex:1}
 .keys{margin:12px 0 0;text-align:center;font-size:12.5px;color:var(--dim)}
@@ -185,9 +194,16 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
 
       <div class="panel" id="panel-yt">
         <div class="row">
-          <input type="text" id="url" class="grow" placeholder="วางลิงก์ YouTube หรือ Video ID" autocomplete="off" spellcheck="false" aria-label="ลิงก์ YouTube">
+          <input type="search" id="ytSearch" class="grow" placeholder="ค้นหาชื่อเพลง / ศิลปิน / คลิปใน YouTube" autocomplete="off" aria-label="ค้นหา YouTube">
+          <button class="btn" id="btnYtSearch">ค้นหา</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input type="text" id="url" class="grow" placeholder="วางลิงก์ YouTube หรือ Video ID ที่เลือกแล้ว" autocomplete="off" spellcheck="false" aria-label="ลิงก์ YouTube">
           <button class="btn" id="btnLoad">โหลดเพลง</button>
         </div>
+        <p class="note">วิธีใช้: พิมพ์ชื่อเพลงแล้วกดค้นหาเพื่อเปิด YouTube ในแท็บใหม่ จากนั้นเลือกคลิป คัดลอกลิงก์ แล้วกลับมาวางในช่องด้านบนเพื่อโหลดเข้าเกม (ไม่ต้องใช้ API Key)</p>
+        </details>
+        <p class="note">พิมพ์ชื่อเพลงแล้วค้นหา จากนั้นแตะผลลัพธ์เพื่อโหลดคลิปเข้าเกมได้ทันที หากยังไม่ได้ตั้ง API Key ปุ่มค้นหาจะเปิดผลค้นหาบน YouTube แบบเดิม</p>
       </div>
       <div class="panel" id="panel-sc" hidden>
         <div class="row">
@@ -205,6 +221,7 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
           <label class="btn filebtn">เลือกไฟล์ .mp3 / .wav<input type="file" id="fileIn" accept="audio/*,.mp3,.wav,.m4a,.ogg"></label>
           <span class="fname" id="fileName">ยังไม่ได้เลือกไฟล์</span>
         </div>
+        <p class="note">ไฟล์เสียงจะถูกวิเคราะห์ในเบราว์เซอร์ด้วยการตรวจจับพลังงานและการเปลี่ยนแปลงของคลื่นเสียง ไม่ส่งไฟล์ไปให้ AI หรือเซิร์ฟเวอร์</p>
       </div>
       <p class="status" id="srcStatus"></p>
       <p class="warn" id="fileWarn" hidden></p>
@@ -301,6 +318,7 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
     <p class="eyebrow">RESULT</p>
     <div class="rank" id="rRank">S</div>
     <div class="big" id="rScore">0</div>
+    <p class="note" id="rWhy" hidden></p>
     <div class="rgrid">
       <div><span>ACCURACY</span><b id="rAcc">0%</b></div>
       <div><span>MAX COMBO</span><b id="rCombo">0</b></div>
@@ -380,7 +398,8 @@ let holdEnds = [];
 let chart = [];                // saved chart: [{t,l,d?}]
 let clock = 0, lastFrame = 0, lastRaw = -1, lastRawPerf = 0, lastHud = 0;
 let waitStart = 0, warned = false, goT = -9999, sparkAcc = 0;
-let mediaStarted = false, genDone = false, endWait = 0;
+let resumeClock = 0, resumingFromPause = false;
+let mediaStarted = false, genDone = false, endWait = 0, builtCount = 0;
 let duration = 60;
 let genNext = 0, lastLane = -1, sameRun = 0;
 let score = 0, combo = 0, maxCombo = 0;
@@ -499,38 +518,61 @@ function parseVideoId(s) {
   return '';
 }
 function loadYtApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
   if (A_yt.apiPromise) return A_yt.apiPromise;
   A_yt.apiPromise = new Promise((res, rej) => {
-    if (window.YT && window.YT.Player) { res(); return; }
+    let settled = false;
+    const done = (err) => {
+      if (settled) return; settled = true; clearTimeout(timer);
+      if (err) { A_yt.apiPromise = null; rej(err); } else res();
+    };
     const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => { if (prev) prev(); res(); };
-    loadScript('https://www.youtube.com/iframe_api').catch(e => { A_yt.apiPromise = null; rej(e); });
+    window.onYouTubeIframeAPIReady = () => { try { if (prev) prev(); } finally { done(); } };
+    const timer = setTimeout(() => done(new Error('YouTube API timeout')), 15000);
+    if (!document.querySelector('script[data-yt-api]')) {
+      const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+      s.async = true; s.dataset.ytApi = '1';
+      s.onerror = () => done(new Error('YouTube API blocked'));
+      document.head.appendChild(s);
+    }
   });
   return A_yt.apiPromise;
 }
 async function loadYT() {
   const id = parseVideoId($('url').value);
   if (!id) { setStatus('ลิงก์หรือ Video ID ไม่ถูกต้อง ลองวางลิงก์จากแถบที่อยู่ของ YouTube', 'err', 'yt'); return; }
+  if (A_yt.loading) return;
+  A_yt.loading = true;
+  const btn = $('btnLoad'); btn.disabled = true; btn.textContent = 'กำลังโหลด...';
   stopGame();
-  setStatus('กำลังโหลดเพลง...', '', 'yt');
-  try { await loadYtApi(); }
-  catch (e) { setStatus(blockedMsg('YouTube'), 'err', 'yt'); return; }
-  A_yt.ready = false; A_yt.trackId = id;
-  if (A_yt.player && A_yt.player.cueVideoById) {
-    A_yt.player.cueVideoById(id);
-  } else {
-    const vars = { controls: 0, disablekb: 1, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, fs: 0 };
-    if (/^https?:$/.test(location.protocol)) vars.origin = location.origin;
-    A_yt.player = new YT.Player('ytplayer', {
-      videoId: id, width: '100%', height: '100%', playerVars: vars,
-      events: {
-        onReady: () => { A_yt.setVolume(volume()); },
-        onStateChange: ytState, onError: ytError
-      }
-    });
+  setStatus('กำลังเชื่อมต่อ YouTube...', '', 'yt');
+  try {
+    await loadYtApi();
+    A_yt.ready = false; A_yt.trackId = id;
+    setStatus('กำลังเตรียมเพลงจาก YouTube...', '', 'yt');
+    if (A_yt.player && A_yt.player.cueVideoById) {
+      A_yt.player.cueVideoById(id);
+    } else {
+      const vars = { controls: 0, disablekb: 1, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, fs: 0 };
+      if (/^https?:$/.test(location.protocol)) vars.origin = location.origin;
+      A_yt.player = new YT.Player('ytplayer', {
+        videoId: id, width: '100%', height: '100%', playerVars: vars,
+        events: {
+          onReady: () => { A_yt.setVolume(volume()); },
+          onStateChange: ytState, onError: ytError
+        }
+      });
+    }
+    loadChartLS(true, true);
+  } catch (e) {
+    setStatus(blockedMsg('YouTube') + ' หากยังโหลดไม่สำเร็จ ให้ลองรีเฟรชหน้าเว็บ', 'err', 'yt');
+  } finally {
+    A_yt.loading = false; btn.disabled = false; btn.textContent = 'โหลดเพลง';
   }
-  loadChartLS(true, true);
 }
+// Warm up the YouTube IFrame API before the user presses Load, so the first
+// request does not have to download and initialize the API on demand.
+setTimeout(() => { if (navigator.onLine) loadYtApi().catch(() => {}); }, 700);
 function ytState(e) {
   const d = e.data;
   A_yt.playing = d === 1;
@@ -547,7 +589,7 @@ function ytState(e) {
     const dur = A_yt.duration();
     setStatus('พร้อมเล่น' + (title ? ': ' + title : '') + (dur ? ' (' + fmtTime(dur) + ')' : ''), 'ok', 'yt');
   }
-  if (d === 0 && state === 'playing' && srcName === 'yt') finish();
+  if (d === 0 && state === 'playing' && srcName === 'yt') finish('ended');
 }
 function ytError(e) {
   const code = e.data;
@@ -624,7 +666,7 @@ async function loadSC() {
     A_sc.playing = true; lastRaw = -1;
   });
   w.bind(E.PAUSE, () => { A_sc.playing = false; });
-  w.bind(E.FINISH, () => { A_sc.playing = false; if (state === 'playing' && srcName === 'sc') finish(); });
+  w.bind(E.FINISH, () => { A_sc.playing = false; if (state === 'playing' && srcName === 'sc') finish('ended'); });
   w.bind(E.PLAY_PROGRESS, e => { A_sc.raw = e.currentPosition / 1000; });
   if (E.ERROR) w.bind(E.ERROR, () => setStatus('SoundCloud เล่นเพลงนี้ไม่ได้ ลองลิงก์อื่น', 'err', 'sc'));
   loadChartLS(true, true);
@@ -698,11 +740,20 @@ const A_file = {
   pause() { try { audioEl.pause(); } catch (e) { /* ignore */ } },
   setVolume(v) { audioEl.volume = clamp(v / 100, 0, 1); },
   duration() {
+    if (isFinite(audioEl.duration) && audioEl.duration > 1) return audioEl.duration;
     if (analysis && analysis.id === this.trackId && analysis.dur) return analysis.dur;
-    return isFinite(audioEl.duration) ? audioEl.duration : 0;
+    return 0;
   }
 };
-audioEl.addEventListener('ended', () => { if (state === 'playing' && srcName === 'file') finish(); });
+audioEl.addEventListener('ended', () => {
+  if (state !== 'playing' || srcName !== 'file') return;
+  if (duration && clock < duration - 4) {            // false alarm: pick up where the game clock is
+    try { audioEl.currentTime = Math.max(0, clock); } catch (e) { /* ignore */ }
+    const p = audioEl.play(); if (p && p.catch) p.catch(() => { /* ignore */ });
+    return;
+  }
+  finish('ended');
+});
 
 /* waveform analysis: energy onsets, tempo, trailing silence */
 function analyzeBuffer(buf) {
@@ -729,17 +780,23 @@ function analyzeBuffer(buf) {
   const comp = new Float32Array(F);
   for (let f = 0; f < F; f++) comp[f] = Math.log1p(30 * hp[f] / maxHp);
   const flux = new Float32Array(F);
-  for (let f = 3; f < F; f++) flux[f] = Math.max(0, comp[f] - (comp[f - 1] + comp[f - 2] + comp[f - 3]) / 3);
+  for (let f = 3; f < F; f++) {
+    // Positive spectral-like flux from high-frequency energy change.
+    // A short history smooths tiny fluctuations without erasing sharp attacks.
+    const baseline = (comp[f - 1] * 0.50 + comp[f - 2] * 0.30 + comp[f - 3] * 0.20);
+    flux[f] = Math.max(0, comp[f] - baseline);
+  }
   const pre = new Float64Array(F + 1);
   for (let f = 0; f < F; f++) pre[f + 1] = pre[f] + flux[f];
   const R = Math.round(0.5 / hopS);
   const onsets = [];
   for (let f = 3; f < F - 3; f++) {
     const v = flux[f];
-    if (v <= 0.03) continue;
+    if (v <= 0.018 || rms[f] < maxRms * 0.004) continue;
     const lo = Math.max(0, f - R), hi = Math.min(F, f + R + 1);
     const mean = (pre[hi] - pre[lo]) / (hi - lo);
-    if (v < mean * 1.6 + 0.02) continue;
+    // Adaptive local threshold: keeps quieter musical hits while rejecting a steady noise floor.
+    if (v < mean * 1.45 + 0.012) continue;
     if (flux[f - 1] >= v || flux[f - 2] >= v || flux[f + 1] > v || flux[f + 2] > v) continue;
     let r0 = 0;
     for (let k = 0; k < 4; k++) r0 = Math.max(r0, rms[Math.min(F - 1, f + k)]);
@@ -784,17 +841,27 @@ async function loadFile(file) {
   A_file.trackId = file.name + ':' + file.size;
   $('fileName').textContent = file.name;
   setStatus('กำลังอ่านและวิเคราะห์เพลง...', '', 'file');
-  const meta = new Promise((res, rej) => {
-    audioEl.addEventListener('loadedmetadata', res, { once: true });
-    audioEl.addEventListener('error', () => rej(new Error('media')), { once: true });
+  // metadata may never arrive on some phones (low-power mode, data saver), so do not wait for it forever
+  let mediaErr = false;
+  const meta = new Promise(res => {
+    audioEl.addEventListener('loadedmetadata', () => res('ok'), { once: true });
+    audioEl.addEventListener('error', () => { mediaErr = true; res('error'); }, { once: true });
+    setTimeout(() => res('timeout'), 5000);
   });
   audioEl.src = A_file.url; audioEl.load();
   const myId = A_file.trackId;
   let an = null, decodeFailed = false;
   try { an = await analyzeFile(file); } catch (e) { decodeFailed = true; }
-  try { await meta; }
-  catch (e) { setStatus('เบราว์เซอร์เปิดไฟล์นี้ไม่ได้ ลองแปลงเป็น .mp3 หรือ .wav', 'err', 'file'); return; }
+  const metaState = await meta;
   if (A_file.trackId !== myId) return;      // another file was picked meanwhile
+  if (mediaErr || (metaState === 'timeout' && !an)) {
+    const kind = file.type || (file.name.split('.').pop() || '?');
+    setStatus((mediaErr ? 'เบราว์เซอร์เล่นไฟล์นี้ไม่ได้' : 'ไฟล์โหลดช้าผิดปกติ') + ' (ชนิด ' + kind + ', ' + (file.size / 1048576).toFixed(1) + ' MB) ลองแปลงเป็น MP3 มาตรฐาน หรือ WAV ด้วยโปรแกรมแปลงไฟล์ แล้วเลือกใหม่', 'err', 'file');
+    return;
+  }
+  const realDur = isFinite(audioEl.duration) ? audioEl.duration : 0;
+  let mismatch = false;
+  if (an && realDur > 1 && Math.abs(an.dur - realDur) > 2) { an = null; mismatch = true; }   // truncated decode
   if (an) an.id = myId;
   analysis = an;
   A_file.ready = true; A_file.setVolume(volume());
@@ -802,9 +869,9 @@ async function loadFile(file) {
   let msg = 'พร้อมเล่น: ' + file.name + (dur ? ' (' + fmtTime(dur) + ')' : '');
   if (an && an.onsets.length >= 8) {
     if (an.bpm) { $('bpm').value = an.bpm; readConfig(); }
-    msg += ' · วิเคราะห์จังหวะแล้ว ประมาณ ' + (an.bpm || '?') + ' BPM';
+    msg += ' · วิเคราะห์เสียงแล้ว ประมาณ ' + (an.bpm || '?') + ' BPM พบ ' + an.onsets.length + ' จุดเริ่มเสียง';
   } else {
-    msg += decodeFailed ? ' · วิเคราะห์เสียงไม่ได้ จะวางโน้ตตาม BPM แทน' : ' · ไม่พบจังหวะชัดเจน จะวางโน้ตตาม BPM แทน';
+    msg += mismatch ? ' · ผลวิเคราะห์ไม่ตรงกับความยาวเพลง จะวางโน้ตตาม BPM แทน' : decodeFailed ? ' · วิเคราะห์เสียงไม่ได้ จะวางโน้ตตาม BPM แทน' : ' · ตรวจจับจังหวะได้ไม่พอ จะวางโน้ตตาม BPM แทน';
   }
   setStatus(msg, 'ok', 'file');
   loadChartLS(true, true);
@@ -1001,9 +1068,15 @@ function startGame() {
   if (mode === 'chart') buildChartNotes(A);
   else if (mode === 'auto') {
     const an = (srcName === 'file' && A === A_file && analysis && analysis.id === A_file.trackId && analysis.onsets.length >= 8) ? analysis : null;
-    if (an) { buildFromOnsets(an); genDone = true; }
-    else genNext = Math.max(1.0, cfg.offset);
+    if (an) {
+      buildFromOnsets(an);
+      // Some encoders/devices produce onset timestamps outside the usable song range.
+      // Never mark an empty auto-chart as complete: fall back to the BPM grid.
+      if (notes.length) genDone = true;
+      else { genDone = false; genNext = Math.max(1.0, cfg.offset); }
+    } else genNext = Math.max(1.0, cfg.offset);
   }
+  builtCount = notes.length;
   clock = -LEAD_IN; state = 'countdown';
   hideAllOverlays(); syncHud();
   beep(660, 0.12, 0.07);
@@ -1081,10 +1154,20 @@ function pauseGame() {
 function resumeGame() {
   if (state !== 'paused') return;
   readConfig();
-  state = resumeTo; hideAllOverlays(); syncHud();
+  const wasPlaying = resumeTo === 'playing';
+  if (wasPlaying) {
+    // Give the player a fresh 3-second countdown before unpausing the song.
+    resumeClock = clock;
+    resumingFromPause = true;
+    clock = -LEAD_IN;
+    state = 'countdown';
+  } else {
+    state = resumeTo;
+  }
+  hideAllOverlays(); syncHud();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   ensureAudio();
-  if (state === 'playing') {
+  if (!wasPlaying && state === 'playing') {
     const A = act();
     if (A && !A.external) { lastRaw = -1; waitStart = performance.now(); warned = false; try { A.resume(); } catch (e) { /* ignore */ } }
     for (let l = 0; l < 4; l++) if (holdNote[l] && !isHeld(l)) releaseLane(l);
@@ -1092,8 +1175,10 @@ function resumeGame() {
 }
 function restartGame() { stopGame(); startGame(); }
 
-function finish() {
+function finish(reason) {
+  if (typeof reason !== 'string') reason = 'manual';
   if (state === 'ended' || state === 'idle') return;
+  const at = clock, total = builtCount;
   state = 'ended';
   const A = act(); if (A) A.pause();
   for (let l = 0; l < 4; l++) { if (holdNote[l]) endHold(l, true); }
@@ -1127,6 +1212,11 @@ function finish() {
   $('rCombo').textContent = maxCombo;
   $('rPerfect').textContent = stats.perfect; $('rGreat').textContent = stats.great;
   $('rGood').textContent = stats.good; $('rMiss').textContent = stats.miss;
+  const why = $('rWhy');
+  if (reason !== 'manual' && duration && at < duration - 10) {
+    why.textContent = 'จบเกมที่ ' + fmtTime(at) + ' จาก ' + fmtTime(duration) + ' (' + reason + ', โน้ตทั้งหมด ' + total + ')';
+    why.hidden = false;
+  } else why.hidden = true;
   $('result').hidden = false;
 }
 
@@ -1340,9 +1430,21 @@ function tick(now, dt) {
     const prevN = Math.ceil(-clock);
     clock += dt;
     if (clock >= 0) {
-      clock = 0; state = 'playing'; goT = now;
+      state = 'playing'; goT = now;
       beep(1046, 0.35, 0.09);
-      startMedia();
+      if (resumingFromPause) {
+        clock = resumeClock;
+        resumingFromPause = false;
+        const resumeAdapter = act();
+        if (resumeAdapter && !resumeAdapter.external) {
+          lastRaw = -1; waitStart = performance.now(); warned = false;
+          try { resumeAdapter.resume(); } catch (e) { /* ignore */ }
+        }
+        for (let l = 0; l < 4; l++) if (holdNote[l] && !isHeld(l)) releaseLane(l);
+      } else {
+        clock = 0;
+        startMedia();
+      }
     } else if (Math.ceil(-clock) !== prevN) beep(660, 0.12, 0.07);
   } else if (A && !A.external) {
     if (A.playing) {
@@ -1367,11 +1469,13 @@ function tick(now, dt) {
   if (mode !== 'record' && !wait) { judgeMisses(); updateHolds(dt); }
   // done: last note passed the line, or the song ran out
   if (mode !== 'record' && !wait) {
-    const idle = genDone && notes.length === head && !holdNote.some(Boolean) || (genDone && notes.length === 0 && mode === 'chart');
-    if (idle) { endWait += dt; if (endWait > 0.8) { finish(); return; } } else endWait = 0;
+    // An empty auto-generated note list is not a completed song. This can happen
+    // with unusual MP3 encoders or onset-analysis results on some devices.
+    const idle = (genDone && notes.length > 0 && notes.length === head && !holdNote.some(Boolean)) || (genDone && notes.length === 0 && mode === 'chart');
+    if (idle) { endWait += dt; if (endWait > 0.8) { finish('notes-done'); return; } } else endWait = 0;
   }
-  if (A && !A.external) { if (duration && clock >= duration + 0.5) finish(); }
-  else if (mode === 'auto' && clock >= duration) finish();
+  if (A && !A.external) { if (duration && clock >= duration + 0.5) finish('duration'); }
+  else if (mode === 'auto' && clock >= duration) finish('duration');
   // trim notes that are long gone so the list stays small
   const k = Math.min(head, drawHead);
   if (k >= 48) { notes.splice(0, k); head -= k; drawHead -= k; }
@@ -1708,6 +1812,21 @@ function draw(now, dt) {
 document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => { mode = r.value; applyModeUi(); }));
 document.querySelectorAll('input[name=src]').forEach(r => r.addEventListener('change', () => setSource(r.value)));
 $('btnLoad').addEventListener('click', loadYT);
+function searchYouTube() {
+  const q = ($('ytSearch').value || '').trim();
+  if (!q) {
+    setStatus('พิมพ์ชื่อเพลง ศิลปิน หรือชื่อคลิปที่ต้องการค้นหาก่อน', 'err', 'yt');
+    $('ytSearch').focus();
+    return;
+  }
+  // Official YouTube search page: works without an API key and avoids
+  // unofficial scraping services or fragile embedded search results.
+  const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+  window.open(searchUrl, '_blank');
+  setStatus('เปิดผลค้นหา YouTube ในแท็บใหม่แล้ว เลือกคลิปและคัดลอกลิงก์กลับมาวางเพื่อโหลดเพลง', 'ok', 'yt');
+}
+$('btnYtSearch').addEventListener('click', searchYouTube);
+$('ytSearch').addEventListener('keydown', e => { if (e.key === 'Enter') searchYouTube(); });
 $('url').addEventListener('keydown', e => { if (e.key === 'Enter') loadYT(); });
 $('btnLoadSC').addEventListener('click', loadSC);
 $('scUrl').addEventListener('keydown', e => { if (e.key === 'Enter') loadSC(); });
