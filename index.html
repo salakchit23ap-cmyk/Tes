@@ -304,7 +304,15 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
         <label class="f">BPM
           <div class="row"><input type="number" id="bpm" value="120" min="40" max="300" step="1" inputmode="numeric" class="grow"><button class="btn sm" id="btnTap" type="button">Tap</button></div>
         </label>
-        <label class="f">ความหนาแน่นโน้ต
+        <label class="f">ระดับความยากแบบ FNF
+          <select id="difficulty">
+            <option value="easy">Easy — ง่าย</option>
+            <option value="normal" selected>Normal — ปกติ</option>
+            <option value="hard">Hard — ยาก</option>
+            <option value="expert">Expert — ยากมาก</option>
+          </select>
+        </label>
+        <label class="f">ความหนาแน่นพื้นฐาน
           <select id="density">
             <option value="2">น้อยมาก (ทุก 2 บีท)</option>
             <option value="1.5">น้อย (ทุก 1.5 บีท)</option>
@@ -572,13 +580,13 @@ async function mpScheduleSongCleanup() {
 function mpRoomState() {
   readConfig();
   return {code:multiplayerRoom.code,hostId:multiplayerRoom.hostId,seed:multiplayerRoom.seed,round:multiplayerRoom.round||0,
-    config:{bpm:cfg.bpm,density:cfg.density,holdRatio:cfg.holdRatio,offset:cfg.offset,demoLen:cfg.demoLen,rate:$('rate').value,speed:$('speed').value},
+    config:{bpm:cfg.bpm,density:cfg.density,difficulty:cfg.difficulty,holdRatio:cfg.holdRatio,offset:cfg.offset,demoLen:cfg.demoLen,rate:$('rate').value,speed:$('speed').value},
     mode, song:mpSongInfo()};
 }
 async function mpApplyState(data) {
   if(!data || !multiplayerRoom || multiplayerRoom.role==='HOST') return;
   if(data.seed) multiplayerRoom.seed=Number(data.seed)>>>0;
-  if(data.config){ $('bpm').value=data.config.bpm||120; $('density').value=String(data.config.density||1); $('holdPct').value=Math.round((data.config.holdRatio||0)*100); $('offset').value=Math.round((data.config.offset||0)*1000); $('demoLen').value=data.config.demoLen||60; if(data.config.rate)$('rate').value=data.config.rate; if(data.config.speed)$('speed').value=data.config.speed; readConfig(); }
+  if(data.config){ $('bpm').value=data.config.bpm||120; $('density').value=String(data.config.density||1); if(data.config.difficulty && ['easy','normal','hard','expert'].includes(data.config.difficulty)) $('difficulty').value=data.config.difficulty; $('holdPct').value=Math.round((data.config.holdRatio||0)*100); $('offset').value=Math.round((data.config.offset||0)*1000); $('demoLen').value=data.config.demoLen||60; if(data.config.rate)$('rate').value=data.config.rate; if(data.config.speed)$('speed').value=data.config.speed; readConfig(); }
   if(data.mode && ['auto','record','chart'].includes(data.mode)){mode=data.mode;const r=document.querySelector('input[name=mode][value="'+mode+'"]');if(r)r.checked=true;applyModeUi();}
   const song=data.song;
   if(song && song.value && song.type!=='file'){
@@ -678,7 +686,7 @@ let state = 'idle';            // idle | countdown | playing | paused | ended
 let resumeTo = 'playing';
 let mode = 'auto';             // auto | record | chart
 let srcName = 'yt';            // yt | sc | embed | file
-let cfg = { bpm: 120, density: 1, offset: 0, rate: 1, fallTime: 1.72, holdRatio: 0.25, demoLen: 60 };
+let cfg = { bpm: 120, density: 1, difficulty: 'normal', offset: 0, rate: 1, fallTime: 1.72, holdRatio: 0.25, demoLen: 60 };
 let notes = [], head = 0, drawHead = 0;
 let rec = [];
 const pressT = [0, 0, 0, 0], recActive = [false, false, false, false];
@@ -1265,6 +1273,7 @@ function readConfig() {
   const a = cur();
   cfg.bpm = clamp(parseFloat($('bpm').value) || 120, 40, 300);
   cfg.density = parseFloat($('density').value) || 1;
+  cfg.difficulty = $('difficulty') ? $('difficulty').value : 'normal';
   cfg.offset = (parseFloat($('offset').value) || 0) / 1000;
   cfg.rate = a.canRate ? (parseFloat($('rate').value) || 1) : 1;
   cfg.holdRatio = clamp((parseInt($('holdPct').value, 10) || 0) / 100, 0, 0.6);
@@ -1277,7 +1286,7 @@ function saveSettings() {
   clearTimeout(settingsSaveTimer);
   settingsSaveTimer = setTimeout(() => {
     const data = {
-      source: srcName, mode, bpm: $('bpm').value, density: $('density').value,
+      source: srcName, mode, bpm: $('bpm').value, density: $('density').value, difficulty: $('difficulty').value,
       holdPct: $('holdPct').value, offset: $('offset').value, rate: $('rate').value,
       speed: $('speed').value, vol: $('vol').value, demoLen: $('demoLen').value
     };
@@ -1291,6 +1300,7 @@ function restoreSettings() {
   const allowed = {
     bpm: v => Number.isFinite(+v) && +v >= 40 && +v <= 300,
     density: v => ['2','1.5','1','0.75','0.5','0.25'].includes(String(v)),
+    difficulty: v => ['easy','normal','hard','expert'].includes(String(v)),
     holdPct: v => Number.isFinite(+v) && +v >= 0 && +v <= 60,
     offset: v => Number.isFinite(+v) && +v >= -5000 && +v <= 5000,
     rate: v => ['0.75','1','1.25'].includes(String(v)),
@@ -1298,7 +1308,7 @@ function restoreSettings() {
     vol: v => Number.isFinite(+v) && +v >= 0 && +v <= 100,
     demoLen: v => Number.isFinite(+v) && +v >= 10 && +v <= 900
   };
-  Object.keys(allowed).forEach(id => { if (allowed[id](data[id])) $(id).value = data[id]; });
+  Object.keys(allowed).forEach(id => { if (allowed[id](data[id]) && $(id)) $(id).value = data[id]; });
   if (['yt','sc','embed','file'].includes(data.source)) { srcName = data.source; $('s-' + srcName).checked = true; }
   if (['auto','record','chart'].includes(data.mode)) { mode = data.mode; $('m-' + mode).checked = true; }
   $('holdVal').textContent = $('holdPct').value;
@@ -1451,7 +1461,7 @@ function buildChartNotes(A) {
 }
 function buildFromOnsets(an) {
   const beat = 60 / cfg.bpm;
-  const minGap = clamp(beat * cfg.density * 0.5, 0.14, 0.6);
+  const minGap = clamp(beat * cfg.density * difficultyProfile().density * 0.5, 0.14, 0.6);
   const endLimit = Math.min(duration ? duration - END_MARGIN : Infinity, an.endSound);
   const chosen = [];
   for (const o of an.onsets) {
@@ -1480,6 +1490,8 @@ function buildFromOnsets(an) {
       d = d >= 0.45 ? r3(d) : 0;
     }
     notes.push({ t: c.t, te, l, d, s: 0 });
+    const prof = difficultyProfile();
+    if (prof.chord && free.length > 1 && noteRandom() < prof.chord) { const other = free.filter(x => x !== l)[Math.floor(noteRandom() * (free.length - 1))]; notes.push({ t: c.t, te, l: other, d: 0, s: 0 }); lastLaneBusy[other] = te + 0.12; }
     lastLaneBusy[l] = te + d + (d ? 0.2 : 0.12);
   }
 }
@@ -1577,11 +1589,24 @@ function finish(reason) {
   $('result').hidden = false;
 }
 
+/* ---------- FNF-style difficulty, while keeping every note on detected/song beats ---------- */
+function difficultyProfile() {
+  return ({
+    easy:   { density: 2.0, chord: 0.00, hold: 0.55 },
+    normal: { density: 1.0, chord: 0.08, hold: 1.00 },
+    hard:   { density: 0.65, chord: 0.20, hold: 1.15 },
+    expert: { density: 0.40, chord: 0.34, hold: 1.25 }
+  })[cfg.difficulty] || { density: 1, chord: 0.08, hold: 1 };
+}
+function effectiveBeatStep() {
+  return Math.max(0.2, (60 / cfg.bpm) * cfg.density * difficultyProfile().density);
+}
+
 /* ---------- note generation (BPM grid) ---------- */
 function genUntil(upTo) {
   if (genDone) return;
   const beat = 60 / cfg.bpm;
-  const step = Math.max(0.2, beat * cfg.density);
+  const step = Math.max(0.2, beat * cfg.density * difficultyProfile().density);
   const end = duration ? duration - END_MARGIN : Infinity;
   while (genNext <= upTo) {
     if (genNext >= end) { genDone = true; return; }
@@ -1600,6 +1625,8 @@ function genUntil(upTo) {
       d = d >= 0.45 ? r3(d) : 0;
     }
     notes.push({ t: genNext, te: genNext, l, d, s: 0 });
+    const prof = difficultyProfile();
+    if (prof.chord && free.length > 1 && noteRandom() < prof.chord) { const other = free.filter(x => x !== l)[Math.floor(noteRandom() * (free.length - 1))]; notes.push({ t: genNext, te: genNext, l: other, d: 0, s: 0 }); laneBusy[other] = genNext + 0.12; }
     laneBusy[l] = genNext + d + (d ? 0.2 : 0.12);
     if (d) holdEnds.push(genNext + d);
     genNext += step;
