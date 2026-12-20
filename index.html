@@ -146,7 +146,17 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
 .jlist{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:6px}
 .jlist li{display:flex;justify-content:space-between;font:600 14px var(--font-display);letter-spacing:.06em;padding:0 4px}
 .jlist li b{font-variant-numeric:tabular-nums}
-.card.center .actions{margin-top:6px}
+'.card.center .actions{margin-top:6px}
+.mode-tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.mode-tile{min-width:0;min-height:174px;padding:18px 14px;border-radius:15px;border:1px solid var(--line);background:linear-gradient(145deg,rgba(25,230,255,.10),rgba(168,107,255,.08));text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:8px;cursor:pointer;transition:border-color .18s,transform .18s}
+.mode-tile.multi{background:linear-gradient(145deg,rgba(255,79,216,.13),rgba(168,107,255,.10))}
+.mode-tile:hover{border-color:var(--c0);transform:translateY(-2px)}
+.mode-tile.multi:hover{border-color:var(--c1)}
+.mode-icon{font-size:28px}.mode-tile b{font-size:18px}.mode-tile small{color:var(--dim);line-height:1.45}.mode-tile em{font:600 10px var(--font-display);letter-spacing:.13em;color:var(--c0);font-style:normal;margin-top:auto}.mode-tile.multi em{color:var(--c1)}
+.view-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.view-tag{font:600 10px var(--font-display);letter-spacing:.18em;color:var(--c0)}
+#multiView .view-tag{color:var(--c1)}
+@media(max-width:420px){.mode-tiles{grid-template-columns:1fr}.mode-tile{min-height:140px}}
 
 #toast{position:fixed;z-index:20;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);
   max-width:min(92vw,440px);padding:10px 16px;border-radius:10px;background:rgba(20,13,46,.95);border:1px solid var(--line);
@@ -179,11 +189,58 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
 </main>
 
 <section id="menu" class="overlay" aria-label="เมนูเกม">
-  <div class="card">
+  <div class="card" id="menuCard">
     <h1>NEON BEAT</h1>
     <p class="sub" id="menuSub">เกมจังหวะ 4 เลน เล่นกับเพลงจากหลายแหล่ง</p>
 
-    <div class="sec">
+    <div id="menuHome" class="sec">
+      <h2>เลือกวิธีเล่น</h2>
+      <p class="note">เลือกโหมดที่ต้องการ หน้าตั้งค่าของแต่ละโหมดจะแยกออกจากกัน</p>
+      <div class="mode-tiles">
+        <button class="mode-tile solo" id="btnChooseSolo" type="button"><span class="mode-icon">🎧</span><b>เล่นคนเดียว</b><small>เล่นเพลงและฝึกทำคะแนนส่วนตัว</small><em>SOLO PLAY →</em></button>
+        <button class="mode-tile multi" id="btnChooseMulti" type="button"><span class="mode-icon">🏆</span><b>เล่นกับเพื่อน</b><small>สร้างห้องหรือเข้าร่วมห้องด้วยคำเชิญ</small><em>MULTIPLAYER →</em></button>
+      </div>
+    </div>
+
+    <div id="soloView" hidden>
+      <div class="view-head"><button class="btn sm" id="btnBackHomeSolo" type="button">← เมนูหลัก</button><span class="view-tag">SOLO MODE</span></div>
+    </div>
+    <div id="multiView" hidden>
+      <div class="view-head"><button class="btn sm" id="btnBackHomeMulti" type="button">← เมนูหลัก</button><span class="view-tag">MULTIPLAYER</span></div>
+    </div>
+
+    <div class="sec" id="multiSec">
+      <h2>เล่นกับเพื่อน · Invite Room</h2>
+      <p class="note">ตั้งค่าการเชื่อมต่อครั้งแรก จากนั้นสร้างห้องส่วนตัว ส่งลิงก์เชิญ และแข่งด้วยโน้ตชุดเดียวกัน</p>
+      <div class="panel">
+        <label class="f">ชื่อผู้เล่น<input id="mpName" type="text" maxlength="18" placeholder="ชื่อที่ใช้ในห้อง"></label>
+        <label class="f">Supabase Project URL<input id="mpUrl" type="url" placeholder="https://xxxx.supabase.co" autocomplete="url"></label>
+        <label class="f">Supabase anon / publishable key<input id="mpKey" type="password" placeholder="วาง public anon key" autocomplete="off"></label>
+        <div class="row wrap"><button class="btn sm" id="btnSaveMpConfig" type="button">บันทึกการเชื่อมต่อ</button><span class="note" id="mpConfigStatus">ยังไม่ได้ตั้งค่าเซิร์ฟเวอร์</span></div>
+      </div>
+      <div class="row wrap">
+        <button class="btn primary" id="btnCreateRoom" type="button">สร้างห้องเชิญเพื่อน</button>
+        <input id="joinRoomCode" class="grow" type="text" inputmode="numeric" maxlength="6" placeholder="รหัสห้อง 6 หลัก" aria-label="รหัสห้อง">
+        <button class="btn" id="btnJoinRoom" type="button">เข้าห้อง</button>
+      </div>
+      <div id="roomPanel" class="panel" hidden>
+        <div class="row wrap" style="align-items:center;justify-content:space-between">
+          <div><div class="note">ROOM CODE</div><strong id="roomCodeView" style="font:800 24px var(--font-display);letter-spacing:.16em">------</strong></div>
+          <span class="fname" id="roomRole">HOST</span>
+        </div>
+        <p class="note" id="roomStatus" aria-live="polite">กำลังเชื่อมต่อ...</p>
+        <div id="roomPlayers" class="panel" aria-live="polite">ยังไม่มีข้อมูลผู้เล่น</div>
+        <div class="row wrap" style="margin-top:8px">
+          <button class="btn sm" id="btnCopyInvite" type="button">คัดลอกลิงก์เชิญ</button>
+          <button class="btn sm" id="btnReadyRoom" type="button">พร้อมแล้ว</button>
+          <button class="btn sm primary" id="btnStartRoom" type="button">เริ่มแข่ง (Host)</button>
+          <button class="btn sm" id="btnLeaveRoom" type="button">ออกจากห้อง</button>
+        </div>
+      </div>
+      <p class="warn">การเล่นข้ามเครื่องต้องตั้งค่า Supabase URL และ public anon key บนทุกเครื่องก่อน ห้องใช้ Realtime channel ไม่ต้องสร้างตารางฐานข้อมูล แต่ต้องเปิด Realtime ในโปรเจกต์ เพลง MP3 จากเครื่อง Host ไม่ถูกส่งให้อัตโนมัติ ทุกคนต้องเลือกไฟล์เดียวกันเอง</p>
+    </div>
+
+    <div class="sec" id="sourceSec">
       <h2>แหล่งเพลง</h2>
       <div class="seg s4" role="radiogroup" aria-label="แหล่งเพลง">
         <input type="radio" name="src" id="s-yt" value="yt" checked><label for="s-yt">YouTube</label>
@@ -227,7 +284,7 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
       <p class="warn" id="fileWarn" hidden></p>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="gameModeSec">
       <h2>โหมด</h2>
       <div class="seg" role="radiogroup" aria-label="โหมดเกม">
         <input type="radio" name="mode" id="m-auto" value="auto" checked><label for="m-auto">สุ่มโน้ต</label>
@@ -237,7 +294,7 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
       <p class="note" id="modeNote"></p>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="settingsSec">
       <h2>ตั้งค่า</h2>
       <p class="note">เกมจะบันทึกค่าตั้งค่าเหล่านี้ไว้ในเครื่องอัตโนมัติ เปิดครั้งหน้าก็ไม่ต้องตั้งใหม่</p>
       <div class="grid">
@@ -378,6 +435,7 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
 
 <div id="toast" hidden></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
 'use strict';
@@ -408,6 +466,150 @@ const JUDGE = {
 const r3 = v => Math.round(v * 1000) / 1000;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+/* ---------- realtime invite rooms / shared seeded chart ---------- */
+let multiplayerRoom = null, noteRngState = 0;
+let mpClient = null, mpChannel = null, mpPlayers = [], mpReady = false, mpScoreTimer = 0, mpLastScoreSent = 0, mpStartTimer = 0, mpStartingSynced = false;
+const mpPlayerId = (() => { try { let v=localStorage.getItem('neonbeat:mp-player-id'); if(!v){v='p'+Math.random().toString(36).slice(2,12);localStorage.setItem('neonbeat:mp-player-id',v);} return v; } catch(e){return 'p'+Math.random().toString(36).slice(2,12);} })();
+function hashSeed(value) {
+  let h = 2166136261;
+  for (let i = 0; i < String(value).length; i++) { h ^= String(value).charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0 || 1;
+}
+function noteRandom() {
+  if (!multiplayerRoom) return Math.random();
+  noteRngState = (noteRngState + 0x6D2B79F5) >>> 0;
+  let t = noteRngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function mpName() { return ($('mpName').value.trim() || 'Player').slice(0,18); }
+function saveMpConfig() {
+  const url=$('mpUrl').value.trim().replace(/\/$/,''), key=$('mpKey').value.trim();
+  if (!/^https:\/\//i.test(url) || !key || /service_role|sb_secret/i.test(key)) { $('mpConfigStatus').textContent='กรอก Project URL และ public anon key ให้ถูกต้อง'; return false; }
+  try { localStorage.setItem('neonbeat:mp-config',JSON.stringify({url,key,name:mpName()})); } catch(e) {}
+  $('mpConfigStatus').textContent='บันทึกแล้ว · พร้อมเชื่อมต่อ'; return true;
+}
+function restoreMpConfig() {
+  try { const c=JSON.parse(localStorage.getItem('neonbeat:mp-config')||'null'); if(c){$('mpUrl').value=c.url||'';$('mpKey').value=c.key||'';$('mpName').value=c.name||'';$('mpConfigStatus').textContent='พบการตั้งค่าที่บันทึกไว้';} } catch(e) {}
+}
+function connectMp() {
+  if (mpClient) return mpClient;
+  if (!window.supabase || !window.supabase.createClient) throw new Error('โหลดไลบรารี Supabase ไม่สำเร็จ กรุณาเชื่อมต่ออินเทอร์เน็ตแล้วรีเฟรช');
+  if (!$('mpUrl').value.trim() || !$('mpKey').value.trim()) throw new Error('กรุณาตั้งค่า Supabase URL และ public anon key ก่อน');
+  mpClient=window.supabase.createClient($('mpUrl').value.trim().replace(/\/$/,''),$('mpKey').value.trim(),{auth:{persistSession:false,autoRefreshToken:false}});
+  return mpClient;
+}
+function mpSend(event,payload) { if(mpChannel) mpChannel.send({type:'broadcast',event,payload}).catch(()=>{}); }
+function mpIsSongReady(){if(srcName==='yt')return !!A_yt.ready;if(srcName==='sc')return !!A_sc.ready;if(srcName==='embed')return !!A_embed.ready;if(srcName==='file')return !!A_file.ready;return false;}
+function mpSongInfo() {
+  if(srcName==='yt') return {type:'yt',value:$('url').value.trim()};
+  if(srcName==='sc') return {type:'sc',value:$('scUrl').value.trim()};
+  if(srcName==='embed') return {type:'embed',value:$('embedIn').value.trim()};
+  return {type:'file',value:$('fileName').textContent||''};
+}
+function mpRoomState() {
+  readConfig();
+  return {code:multiplayerRoom.code,hostId:multiplayerRoom.hostId,seed:multiplayerRoom.seed,round:multiplayerRoom.round||0,
+    config:{bpm:cfg.bpm,density:cfg.density,holdRatio:cfg.holdRatio,offset:cfg.offset,demoLen:cfg.demoLen,rate:$('rate').value,speed:$('speed').value},
+    mode, song:mpSongInfo()};
+}
+function mpApplyState(data) {
+  if(!data || !multiplayerRoom || multiplayerRoom.role==='HOST') return;
+  if(data.seed) multiplayerRoom.seed=Number(data.seed)>>>0;
+  if(data.config){ $('bpm').value=data.config.bpm||120; $('density').value=String(data.config.density||1); $('holdPct').value=Math.round((data.config.holdRatio||0)*100); $('offset').value=Math.round((data.config.offset||0)*1000); $('demoLen').value=data.config.demoLen||60; if(data.config.rate)$('rate').value=data.config.rate; if(data.config.speed)$('speed').value=data.config.speed; readConfig(); }
+  if(data.mode && ['auto','record','chart'].includes(data.mode)){mode=data.mode;const r=document.querySelector('input[name=mode][value="'+mode+'"]');if(r)r.checked=true;applyModeUi();}
+  const song=data.song;
+  if(song && song.value && song.type!=='file'){
+    const current=mpSongInfo();
+    if(current.type!==song.type || current.value!==song.value){
+      if(song.type==='yt'){$('s-yt').checked=true;setSource('yt');$('url').value=song.value;loadYT();}
+      else if(song.type==='sc'){$('s-sc').checked=true;setSource('sc');$('scUrl').value=song.value;loadSC();}
+      else if(song.type==='embed'){$('s-embed').checked=true;setSource('embed');$('embedIn').value=song.value;loadEmbed();}
+    }
+  }
+  if(song && song.type==='file'){ $('s-file').checked=true;setSource('file');$('roomStatus').textContent='Host ใช้ไฟล์เสียงในเครื่อง: กรุณาเลือกไฟล์เดียวกันกับ Host แล้วกดพร้อม'; }
+}
+function mpRenderPlayers() {
+  if(!multiplayerRoom) return;
+  const rows=[];
+  const ranked=mpPlayers.slice().sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0));
+  for(const p of ranked){ const me=p.playerId===mpPlayerId; rows.push('<div class="row wrap" style="justify-content:space-between"><span>'+String(p.name||'Player').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))+(p.host?' 👑':'')+(me?' (คุณ)':'')+'</span><span class="fname">'+(p.ready?'READY':'WAITING')+(p.score!=null?' · '+Number(p.score).toLocaleString('en-US'):'')+'</span></div>'); }
+  $('roomPlayers').innerHTML=rows.join('')||'กำลังรอผู้เล่น...';
+  $('roomStatus').textContent='ผู้เล่น '+mpPlayers.length+'/8 คน · '+(mpChannel?'เชื่อมต่อ Realtime แล้ว':'กำลังเชื่อมต่อ');
+}
+function mpRefreshPresence() {
+  if(!mpChannel || !multiplayerRoom) return;
+  const state=mpChannel.presenceState(); mpPlayers=[];
+  Object.values(state).forEach(arr=>(arr||[]).forEach(m=>mpPlayers.push(m)));
+  mpPlayers.sort((a,b)=>(a.host?-1:0)-(b.host?-1:0)||String(a.name).localeCompare(String(b.name)));
+  mpRenderPlayers();
+}
+async function mpEnterRoom(code,role,seed) {
+  const client=connectMp();
+  if(mpChannel){try{await mpChannel.unsubscribe();}catch(e){} mpChannel=null;}
+  multiplayerRoom={code:String(code),seed:Number(seed)>>>0||hashSeed(code),role,round:0,hostId:role==='HOST'?mpPlayerId:null};
+  mpReady=role==='HOST'; $('roomCodeView').textContent=multiplayerRoom.code;$('roomRole').textContent=role;$('roomPanel').hidden=false;
+  $('btnStartRoom').hidden=role!=='HOST'; $('btnReadyRoom').hidden=role==='HOST';
+  mpChannel=client.channel('neonbeat-room-'+code,{config:{broadcast:{self:false},presence:{key:mpPlayerId}}});
+  mpChannel.on('presence',{event:'sync'},mpRefreshPresence)
+    .on('broadcast',{event:'room_state'},({payload})=>{ if(multiplayerRoom && multiplayerRoom.role!=='HOST'){multiplayerRoom.hostId=payload.hostId||multiplayerRoom.hostId;mpApplyState(payload); $('roomStatus').textContent='ได้รับการตั้งค่าจาก Host แล้ว · ตรวจเพลงและกดพร้อม';} })
+    .on('broadcast',{event:'start_match'},({payload})=>{ if(!multiplayerRoom)return; if(mpStartTimer)clearTimeout(mpStartTimer);multiplayerRoom.round=Math.max(0,(payload.round||1)-1);multiplayerRoom.seed=Number(payload.baseSeed)||multiplayerRoom.seed;mpStartTimer=setTimeout(()=>{if(multiplayerRoom){mpStartingSynced=true;try{startGame();}finally{mpStartingSynced=false;}}},Math.max(0,Number(payload.startAt)-Date.now()-3000)); })
+    .on('broadcast',{event:'score'},({payload})=>{const p=mpPlayers.find(x=>x.playerId===payload.playerId);if(p){p.score=payload.score;p.combo=payload.combo;mpRenderPlayers();}})
+    .on('broadcast',{event:'ready'},({payload})=>{const p=mpPlayers.find(x=>x.playerId===payload.playerId);if(p){p.ready=!!payload.ready;mpRenderPlayers();}})
+    .on('broadcast',{event:'request_state'},()=>{if(multiplayerRoom && multiplayerRoom.role==='HOST')mpSend('room_state',mpRoomState());});
+  await new Promise((resolve,reject)=>{let settled=false;mpChannel.subscribe(async status=>{if(status==='SUBSCRIBED'&&!settled){settled=true;try{await mpChannel.track({playerId:mpPlayerId,name:mpName(),host:role==='HOST',ready:mpReady,score:0});mpRefreshPresence();resolve();}catch(e){reject(e);}}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){if(!settled){settled=true;reject(new Error('เชื่อมต่อห้องไม่สำเร็จ: '+status));}}});});
+  if(role==='HOST') mpSend('room_state',mpRoomState());
+  else mpSend('request_state',{playerId:mpPlayerId});
+  syncRoomUrl(); toast('เชื่อมต่อห้อง '+code+' แล้ว');
+}
+function activateRoom(code,seed,role){ multiplayerRoom={code:String(code),seed:Number(seed)>>>0||hashSeed(code),role,round:0,hostId:role==='HOST'?mpPlayerId:null}; $('roomCodeView').textContent=multiplayerRoom.code;$('roomRole').textContent=role;$('roomPanel').hidden=false; }
+async function createRoom(){
+  try{if(!saveMpConfig())return;const code=String(Math.floor(100000+Math.random()*900000));const seed=hashSeed(code+':'+Date.now());await mpEnterRoom(code,'HOST',seed);syncRoomUrl();}
+  catch(e){toast(e.message||'สร้างห้องไม่สำเร็จ');}
+}
+function syncRoomUrl(){if(!multiplayerRoom)return;const u=new URL(location.href);u.hash=new URLSearchParams({room:multiplayerRoom.code}).toString();return u.href;}
+async function joinRoom(code){code=String(code||'').replace(/\D/g,'').slice(0,6);if(!/^\d{6}$/.test(code)){toast('กรอกรหัสห้อง 6 หลัก');return;}try{if(!$('mpUrl').value.trim()||!$('mpKey').value.trim()){if(!saveMpConfig())return;}await mpEnterRoom(code,'GUEST',hashSeed(code));}catch(e){toast(e.message||'เข้าห้องไม่สำเร็จ');}}
+async function leaveRoom(){if(mpStartTimer)clearTimeout(mpStartTimer);if(mpChannel){try{await mpChannel.untrack();await mpChannel.unsubscribe();}catch(e){}mpChannel=null;}mpClient=null;multiplayerRoom=null;mpPlayers=[];noteRngState=0;$('roomPanel').hidden=true;if(location.hash)history.replaceState(null,'',location.pathname+location.search);toast('ออกจากห้องแล้ว');}
+async function mpSetReady(){if(!multiplayerRoom||!mpChannel)return;unlockMedia(act());if(!mpIsSongReady()){toast('กรุณาโหลดเพลงให้พร้อมก่อนกดพร้อม');return;}mpReady=!mpReady;try{await mpChannel.track({playerId:mpPlayerId,name:mpName(),host:false,ready:mpReady,score});}catch(e){}$('btnReadyRoom').textContent=mpReady?'ยกเลิกพร้อม':'พร้อมแล้ว';mpSend('ready',{playerId:mpPlayerId,ready:mpReady});mpRefreshPresence();}
+async function mpStartMatch(){
+  if(!multiplayerRoom||multiplayerRoom.role!=='HOST') return;
+  mpRefreshPresence();
+  if(mpPlayers.length<2){toast('ต้องมีเพื่อนเข้าห้องอย่างน้อย 1 คนก่อน');return;}
+  if(mpPlayers.some(p=>!p.ready)){toast('รอให้ทุกคนกดพร้อมก่อน');return;}
+  if(mode!=='auto'){toast('Multiplayer รุ่นนี้รองรับโหมดสุ่มโน้ต (Auto) เพื่อให้ทุกคนได้โน้ตชุดเดียวกัน');return;}
+  unlockMedia(act());
+  const song=mpSongInfo();
+  if(!mpIsSongReady()){toast('Host ต้องโหลดเพลงให้พร้อมก่อนเริ่ม');return;}
+  const round=(multiplayerRoom.round||0)+1;
+  const startAt=Date.now()+8000;
+  mpSend('room_state',mpRoomState());
+  mpSend('start_match',{round,baseSeed:multiplayerRoom.seed,startAt});
+  multiplayerRoom.round=round-1;
+  mpStartTimer=setTimeout(()=>{if(multiplayerRoom){mpStartingSynced=true;try{startGame();}finally{mpStartingSynced=false;}}},Math.max(0,startAt-Date.now()-3000));
+  toast('เริ่มแข่งในอีก 8 วินาที');
+}
+function showMenuView(view){
+  const home=$('menuHome'),solo=$('soloView'),multi=$('multiView');
+  home.hidden=view!=='home';solo.hidden=view!=='solo';multi.hidden=view!=='multi';
+  $('multiSec').hidden=view!=='multi';
+  // Song source, mode and gameplay settings are shared controls, shown only in the selected play flow.
+  $('sourceSec').hidden=view==='home';$('gameModeSec').hidden=view==='home';$('settingsSec').hidden=view==='home';
+  const soloOnly=['kbRow','btnCalStart','songLibrary','btnSave','json'];
+  if(view==='multi'){
+    document.querySelectorAll('#menuCard > .sec').forEach(el=>{if(!['multiSec','sourceSec','gameModeSec','settingsSec'].includes(el.id))el.hidden=true;});
+    $('modeNote').textContent='โหมด Multiplayer ใช้สุ่มโน้ต (Auto) และค่าตั้งต้นเดียวกันทุกคน';
+    $('m-auto').checked=true;
+  }else if(view==='solo'){
+    document.querySelectorAll('#menuCard > .sec').forEach(el=>{if(el.id!=='multiSec')el.hidden=false;});
+    $('multiSec').hidden=true;
+  }else{
+    document.querySelectorAll('#menuCard > .sec').forEach(el=>{if(el.id!=='menuHome')el.hidden=true;});
+  }
+  const soloActions=$('#menuCard > .actions');if(soloActions)soloActions.hidden=view!=='solo';
+  $('keysHint').hidden=view!=='solo';
+  $('menuCard').scrollTop=0;
+}
+function initInviteLink(){const q=new URLSearchParams(location.hash.replace(/^#/,''));const code=q.get('room');if(code){showMenuView('multi');$('joinRoomCode').value=code;setTimeout(()=>joinRoom(code),500);}}
 /* ---------- state ---------- */
 let state = 'idle';            // idle | countdown | playing | paused | ended
 let resumeTo = 'playing';
@@ -586,6 +788,7 @@ async function loadYT() {
   if (!id) { setStatus('ลิงก์หรือ Video ID ไม่ถูกต้อง ลองวางลิงก์จากแถบที่อยู่ของ YouTube', 'err', 'yt'); return; }
   if (A_yt.loading) return;
   A_yt.loading = true;
+  if(multiplayerRoom && multiplayerRoom.role==='HOST') setTimeout(()=>mpSend('room_state',mpRoomState()),250);
   const btn = $('btnLoad'); btn.disabled = true; btn.textContent = 'กำลังโหลด...';
   stopGame();
   setStatus('กำลังเชื่อมต่อ YouTube...', '', 'yt');
@@ -679,6 +882,7 @@ const A_sc = {
 };
 async function loadSC() {
   const url = $('scUrl').value.trim();
+  if(multiplayerRoom && multiplayerRoom.role==='HOST') setTimeout(()=>mpSend('room_state',mpRoomState()),250);
   if (!/^https?:\/\/(www\.|m\.|on\.)?soundcloud\.com\/\S+/i.test(url)) { setStatus('ลิงก์ SoundCloud ไม่ถูกต้อง ควรเป็นรูปแบบ https://soundcloud.com/ศิลปิน/ชื่อเพลง', 'err', 'sc'); return; }
   stopGame();
   setStatus('กำลังโหลดเพลง...', '', 'sc');
@@ -744,6 +948,7 @@ function parseEmbed(input) {
 }
 function loadEmbed() {
   const p = parseEmbed($('embedIn').value);
+  if(multiplayerRoom && multiplayerRoom.role==='HOST') setTimeout(()=>mpSend('room_state',mpRoomState()),250);
   if (!p) { setStatus('รองรับเฉพาะลิงก์ Spotify (open.spotify.com) และ Apple Music (music.apple.com) หรือโค้ด Embed ของสองเจ้านี้', 'err', 'embed'); return; }
   stopGame();
   const box = $('embedBox'); box.innerHTML = '';
@@ -1135,7 +1340,9 @@ function unlockMedia(A) {
   if (A && !A.external) { try { A.prime(); } catch (e) { /* ignore */ } }
 }
 function startGame() {
+  if(multiplayerRoom && !mpStartingSynced){toast('กำลังอยู่ในห้องแข่ง ให้ Host กดเริ่มการแข่งขัน');return;}
   readConfig();
+  if (multiplayerRoom) { multiplayerRoom.round++; noteRngState = hashSeed(multiplayerRoom.seed + ':round:' + multiplayerRoom.round); $('roomStatus').textContent = 'กำลังเล่นรอบ ' + multiplayerRoom.round + ' · Seed โน้ต ' + noteRngState + ' · ต้องเริ่มรอบเดียวกันทุกคน'; }
   const A = act();
   if (mode === 'record' && !A) { setStatus('โหมดอัดจังหวะต้องโหลดเพลงจากแหล่งที่เลือกก่อน', 'err'); return; }
   if (mode === 'chart' && !chart.length) { setStatus('ยังไม่มีด่าน อัดจังหวะก่อน หรือนำเข้า JSON', 'err'); return; }
@@ -1197,12 +1404,12 @@ function buildFromOnsets(an) {
     const free = [0, 1, 2, 3].filter(l => lastLaneBusy[l] <= te);
     if (!free.length) continue;
     let pool = free.filter(l => l !== prevLane);
-    if (!pool.length || (free.includes(prevLane) && run < 1 && Math.random() < 0.15)) pool = free;
-    const l = pool[Math.floor(Math.random() * pool.length)];
+    if (!pool.length || (free.includes(prevLane) && run < 1 && noteRandom() < 0.15)) pool = free;
+    const l = pool[Math.floor(noteRandom() * pool.length)];
     run = (l === prevLane) ? run + 1 : 0; prevLane = l;
     const nextGap = (chosen[i + 1] ? chosen[i + 1].t : Infinity) - c.t;
     let d = 0;
-    if (c.sus >= 0.5 && nextGap >= 0.75 && Math.random() < Math.min(0.9, cfg.holdRatio * 2.2)) {
+    if (c.sus >= 0.5 && nextGap >= 0.75 && noteRandom() < Math.min(0.9, cfg.holdRatio * 2.2)) {
       d = Math.min(c.sus * 0.85, nextGap - 0.2, 2.4);
       if (duration) d = Math.min(d, duration - HOLD_END_MARGIN - te);
       d = Math.min(d, endLimit - te + 0.4);
@@ -1224,6 +1431,7 @@ function stopGame() {
   state = 'idle'; syncHud();
 }
 function pauseGame() {
+  if(multiplayerRoom){toast('ระหว่างการแข่งขันแบบ Multiplayer ยังไม่สามารถหยุดเกมแยกเครื่องได้');return;}
   if (state !== 'playing' && state !== 'countdown') return;
   resumeTo = state; state = 'paused';
   const A = act();
@@ -1283,6 +1491,7 @@ function finish(reason) {
   for (const n of notes) {
     if (n.s === 0) { n.s = 3; stats.miss += n.d > 0 ? 2 : 1; }
   }
+  if(multiplayerRoom && mpChannel) mpSend('score',{playerId:mpPlayerId,score,combo:0,maxCombo,accuracy:accuracy(),finished:true});
   notes = []; head = 0; drawHead = 0;                    // clear whatever is left on the lanes
   combo = 0; updateHud(true);
   const a = accuracy(), rk = rankOf(a);
@@ -1315,14 +1524,14 @@ function genUntil(upTo) {
     const free = [0, 1, 2, 3].filter(l => laneBusy[l] <= genNext);
     if (!free.length) { genNext += step; continue; }
     let pool = free.filter(l => l !== lastLane);
-    if (!pool.length || (free.includes(lastLane) && sameRun < 1 && Math.random() < 0.15)) pool = free;
-    const l = pool[Math.floor(Math.random() * pool.length)];
+    if (!pool.length || (free.includes(lastLane) && sameRun < 1 && noteRandom() < 0.15)) pool = free;
+    const l = pool[Math.floor(noteRandom() * pool.length)];
     sameRun = (l === lastLane) ? sameRun + 1 : 0;
     lastLane = l;
     holdEnds = holdEnds.filter(e => e > genNext);
     let d = 0;
-    if (holdEnds.length < 2 && Math.random() < cfg.holdRatio) {
-      d = clamp(beat * [1, 2, 2, 3][Math.floor(Math.random() * 4)], 0.45, 2.2);
+    if (holdEnds.length < 2 && noteRandom() < cfg.holdRatio) {
+      d = clamp(beat * [1, 2, 2, 3][Math.floor(noteRandom() * 4)], 0.45, 2.2);
       if (duration) d = Math.min(d, duration - HOLD_END_MARGIN - genNext);
       d = d >= 0.45 ? r3(d) : 0;
     }
@@ -1606,6 +1815,7 @@ function updateHud() {
     setScale($('gaugeFill'), (has ? a : 0) / 100);
   }
   setScale($('progFill'), duration ? clamp(clock / duration, 0, 1) : 0);
+  if(multiplayerRoom && mpChannel && state==='playing' && Date.now()-mpLastScoreSent>700){mpLastScoreSent=Date.now();mpSend('score',{playerId:mpPlayerId,score,combo,maxCombo,accuracy:accuracy()});}
 }
 function syncHud() {
   const active = state === 'playing' || state === 'paused' || state === 'countdown';
@@ -2017,6 +2227,24 @@ $('btnResume').addEventListener('click', resumeGame);
 $('btnRestart').addEventListener('click', restartGame);
 $('btnPauseHud').addEventListener('click', pauseGame);
 $('btnRestartHud').addEventListener('click', restartGame);
+restoreMpConfig();
+$('btnSaveMpConfig').addEventListener('click', () => { if(saveMpConfig()) toast('บันทึกการเชื่อมต่อแล้ว'); });
+$('btnChooseSolo').addEventListener('click',()=>showMenuView('solo'));
+$('btnChooseMulti').addEventListener('click',()=>showMenuView('multi'));
+$('btnBackHomeSolo').addEventListener('click',()=>showMenuView('home'));
+$('btnBackHomeMulti').addEventListener('click',()=>showMenuView('home'));
+$('btnCreateRoom').addEventListener('click', createRoom);
+$('btnJoinRoom').addEventListener('click', () => joinRoom($('joinRoomCode').value));
+$('joinRoomCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom($('joinRoomCode').value); });
+$('btnLeaveRoom').addEventListener('click', leaveRoom);
+$('btnReadyRoom').addEventListener('click', mpSetReady);
+$('btnStartRoom').addEventListener('click', mpStartMatch);
+$('btnCopyInvite').addEventListener('click', () => {
+  const link = syncRoomUrl();
+  if (!link) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(() => toast('คัดลอกลิงก์เชิญแล้ว'), () => toast('คัดลอกไม่ได้ กรุณาคัดลอกจากแถบที่อยู่'));
+  else { window.prompt('คัดลอกลิงก์นี้เพื่อเชิญเพื่อน', link); }
+});
 $('btnFinish').addEventListener('click', finish);
 $('btnAgain').addEventListener('click', startGame);
 $('btnResMenu').addEventListener('click', toMenu);
@@ -2089,6 +2317,8 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 if (document.fonts && document.fonts.load) { document.fonts.load('800 20px Orbitron'); document.fonts.load('500 15px Kanit'); }
 loadKeys(); renderKeys();
 restoreSettings(); renderSongLibrary(); setSource(srcName);
+showMenuView('home');
+initInviteLink();
 readConfig(); applyModeUi(); resize(); renderStatus(); updateControls(); updateWarn(); updateChartCount(); loadChartLS(true, true);
 requestAnimationFrame(t => { lastFrame = t; requestAnimationFrame(frame); });
 window.__neon = {
