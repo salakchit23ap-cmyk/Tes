@@ -240,7 +240,7 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
           <button class="btn sm" id="btnLeaveRoom" type="button">ออกจากห้อง</button>
         </div>
       </div>
-      <p class="warn">ทุกเครื่องต้องเปิดผ่านเว็บไซต์เดียวกันและเชื่อมต่ออินเทอร์เน็ต ระบบห้องใช้ Supabase Realtime (ต้องเปิด Realtime ในโปรเจกต์) หากใช้ไฟล์ MP3 ทุกคนต้องเลือกไฟล์เดียวกันเอง</p>
+      <p class="warn">ทุกเครื่องต้องเปิดผ่านเว็บไซต์เดียวกันและเชื่อมต่ออินเทอร์เน็ต ระบบห้องใช้ Supabase Realtime และ Storage: Host เลือก MP3 แล้วระบบอัปโหลดให้เพื่อนดาวน์โหลดอัตโนมัติ</p>
     </div>
 
     <div class="sec" id="sourceSec">
@@ -472,6 +472,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /* ---------- realtime invite rooms / shared seeded chart ---------- */
 let multiplayerRoom = null, noteRngState = 0;
 let mpClient = null, mpChannel = null, mpPlayers = [], mpReady = false, mpScoreTimer = 0, mpLastScoreSent = 0, mpStartTimer = 0, mpStartingSynced = false;
+let mpFileSong = null, mpFileTransferBusy = false, mpDownloadingUrl = '', mpCleanupTimer = 0;
+const MP_SONG_TTL_MS = 60 * 60 * 1000; // ลบไฟล์ MP3 ภายใน 1 ชั่วโมงหลัง Host เล่นจบ
 const mpPlayerId = (() => { try { let v=localStorage.getItem('neonbeat:mp-player-id'); if(!v){v='p'+Math.random().toString(36).slice(2,12);localStorage.setItem('neonbeat:mp-player-id',v);} return v; } catch(e){return 'p'+Math.random().toString(36).slice(2,12);} })();
 function hashSeed(value) {
   let h = 2166136261;
@@ -508,7 +510,64 @@ function mpSongInfo() {
   if(srcName==='yt') return {type:'yt',value:$('url').value.trim()};
   if(srcName==='sc') return {type:'sc',value:$('scUrl').value.trim()};
   if(srcName==='embed') return {type:'embed',value:$('embedIn').value.trim()};
-  return {type:'file',value:$('fileName').textContent||''};
+  return {type:'file',value:$('fileName').textContent||'',url:mpFileSong&&mpFileSong.url||'',path:mpFileSong&&mpFileSong.path||'',name:mpFileSong&&mpFileSong.name||$('fileName').textContent||''};
+}
+async function mpUploadCurrentFile(file) {
+  if(!multiplayerRoom || multiplayerRoom.role!=='HOST' || srcName!=='file' || !file || !A_file.ready) return;
+  if(mpFileTransferBusy) return;
+  mpFileTransferBusy=true; $('roomStatus').textContent='กำลังอัปโหลดเพลงให้เพื่อน...';
+  try {
+    const client=connectMp(), bucket='neonbeat-songs';
+    const safeName=(file.name||'song.mp3').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-90);
+    const path=multiplayerRoom.code+'/'+Date.now()+'-'+safeName;
+    const {error}=await client.storage.from(bucket).upload(path,file,{upsert:true,contentType:file.type||'audio/mpeg',cacheControl:'3600'});
+    if(error) throw error;
+    const {data}=client.storage.from(bucket).getPublicUrl(path);
+    mpFileSong={url:data.publicUrl,path,name:file.name||safeName};
+    mpSend('room_state',mpRoomState());
+    $('roomStatus').textContent='อัปโหลดเพลงแล้ว · เพื่อนกำลังดาวน์โหลดเพลงเดียวกัน';
+  } catch(e) {
+    $('roomStatus').textContent='อัปโหลด MP3 ไม่สำเร็จ: '+(e.message||'ตรวจสอบ Storage bucket และสิทธิ์อัปโหลด');
+    toast('ส่งเพลงไม่สำเร็จ กรุณาตรวจสอบ Supabase Storage');
+  } finally { mpFileTransferBusy=false; }
+}
+async function mpDownloadFileSong(song) {
+  if(!song || !song.url || (mpFileSong && mpFileSong.url===song.url && A_file.ready) || mpDownloadingUrl===song.url) return;
+  mpDownloadingUrl=song.url; $('roomStatus').textContent='กำลังดาวน์โหลดเพลงของ Host...';
+  try {
+    const res=await fetch(song.url); if(!res.ok) throw new Error('ดาวน์โหลดไม่ได้ ('+res.status+')');
+    const blob=await res.blob();
+    const file=new File([blob],song.name||'host-song.mp3',{type:blob.type||'audio/mpeg'});
+    mpFileSong={url:song.url,path:song.path||'',name:file.name};
+    $('s-file').checked=true; setSource('file');
+    await loadFile(file);
+    if(!A_file.ready) throw new Error('เบราว์เซอร์เปิดไฟล์เพลงนี้ไม่ได้');
+    $('roomStatus').textContent='ดาวน์โหลดเพลงจาก Host แล้ว · กดพร้อมได้เลย';
+  } catch(e) { $('roomStatus').textContent='รับเพลงไม่สำเร็จ: '+(e.message||'ลองออกจากห้องแล้วเข้าใหม่'); toast('ดาวน์โหลด MP3 จาก Host ไม่สำเร็จ'); }
+  finally { mpDownloadingUrl=''; }
+}
+async function mpScheduleSongCleanup() {
+  if (!multiplayerRoom || multiplayerRoom.role !== 'HOST' || !mpFileSong || !mpFileSong.path) return;
+  if (mpCleanupTimer) clearTimeout(mpCleanupTimer);
+  const roomCode = multiplayerRoom.code;
+  const path = mpFileSong.path;
+  $('roomStatus').textContent = 'เล่นจบแล้ว · ระบบจะลบไฟล์ MP3 ภายใน 1 ชั่วโมง';
+  mpCleanupTimer = setTimeout(async () => {
+    try {
+      const client = connectMp();
+      const { error } = await client.storage.from('neonbeat-songs').remove([path]);
+      if (error) throw error;
+      if (multiplayerRoom && multiplayerRoom.code === roomCode) {
+        mpFileSong = null;
+        $('roomStatus').textContent = 'ลบไฟล์เพลงออกจาก Supabase แล้ว';
+      }
+    } catch (e) {
+      if (multiplayerRoom && multiplayerRoom.code === roomCode) {
+        $('roomStatus').textContent = 'ลบไฟล์อัตโนมัติไม่สำเร็จ: ตรวจสอบสิทธิ์ DELETE ใน Storage';
+      }
+      console.warn('NEON BEAT song cleanup failed:', e);
+    }
+  }, MP_SONG_TTL_MS);
 }
 function mpRoomState() {
   readConfig();
@@ -516,7 +575,7 @@ function mpRoomState() {
     config:{bpm:cfg.bpm,density:cfg.density,holdRatio:cfg.holdRatio,offset:cfg.offset,demoLen:cfg.demoLen,rate:$('rate').value,speed:$('speed').value},
     mode, song:mpSongInfo()};
 }
-function mpApplyState(data) {
+async function mpApplyState(data) {
   if(!data || !multiplayerRoom || multiplayerRoom.role==='HOST') return;
   if(data.seed) multiplayerRoom.seed=Number(data.seed)>>>0;
   if(data.config){ $('bpm').value=data.config.bpm||120; $('density').value=String(data.config.density||1); $('holdPct').value=Math.round((data.config.holdRatio||0)*100); $('offset').value=Math.round((data.config.offset||0)*1000); $('demoLen').value=data.config.demoLen||60; if(data.config.rate)$('rate').value=data.config.rate; if(data.config.speed)$('speed').value=data.config.speed; readConfig(); }
@@ -530,7 +589,7 @@ function mpApplyState(data) {
       else if(song.type==='embed'){$('s-embed').checked=true;setSource('embed');$('embedIn').value=song.value;loadEmbed();}
     }
   }
-  if(song && song.type==='file'){ $('s-file').checked=true;setSource('file');$('roomStatus').textContent='Host ใช้ไฟล์เสียงในเครื่อง: กรุณาเลือกไฟล์เดียวกันกับ Host แล้วกดพร้อม'; }
+  if(song && song.type==='file'){ $('s-file').checked=true;setSource('file'); if(song.url){ await mpDownloadFileSong(song); } else { $('roomStatus').textContent='Host ยังไม่ได้ส่งไฟล์ MP3'; } }
 }
 function mpRenderPlayers() {
   if(!multiplayerRoom) return;
@@ -555,7 +614,7 @@ async function mpEnterRoom(code,role,seed) {
   $('btnStartRoom').hidden=role!=='HOST'; $('btnReadyRoom').hidden=role==='HOST';
   mpChannel=client.channel('neonbeat-room-'+code,{config:{broadcast:{self:false},presence:{key:mpPlayerId}}});
   mpChannel.on('presence',{event:'sync'},mpRefreshPresence)
-    .on('broadcast',{event:'room_state'},({payload})=>{ if(multiplayerRoom && multiplayerRoom.role!=='HOST'){multiplayerRoom.hostId=payload.hostId||multiplayerRoom.hostId;mpApplyState(payload); $('roomStatus').textContent='ได้รับการตั้งค่าจาก Host แล้ว · ตรวจเพลงและกดพร้อม';} })
+    .on('broadcast',{event:'room_state'},({payload})=>{ if(multiplayerRoom && multiplayerRoom.role!=='HOST'){multiplayerRoom.hostId=payload.hostId||multiplayerRoom.hostId;mpApplyState(payload); if(!payload.song || payload.song.type!=='file') $('roomStatus').textContent='ได้รับการตั้งค่าจาก Host แล้ว · โหลดเพลงและกดพร้อม';} })
     .on('broadcast',{event:'start_match'},({payload})=>{ if(!multiplayerRoom)return; if(mpStartTimer)clearTimeout(mpStartTimer);multiplayerRoom.round=Math.max(0,(payload.round||1)-1);multiplayerRoom.seed=Number(payload.baseSeed)||multiplayerRoom.seed;mpStartTimer=setTimeout(()=>{if(multiplayerRoom){mpStartingSynced=true;try{startGame();}finally{mpStartingSynced=false;}}},Math.max(0,Number(payload.startAt)-Date.now()-3000)); })
     .on('broadcast',{event:'score'},({payload})=>{const p=mpPlayers.find(x=>x.playerId===payload.playerId);if(p){p.score=payload.score;p.combo=payload.combo;mpRenderPlayers();}})
     .on('broadcast',{event:'ready'},({payload})=>{const p=mpPlayers.find(x=>x.playerId===payload.playerId);if(p){p.ready=!!payload.ready;mpRenderPlayers();}})
@@ -567,13 +626,13 @@ async function mpEnterRoom(code,role,seed) {
 }
 function activateRoom(code,seed,role){ multiplayerRoom={code:String(code),seed:Number(seed)>>>0||hashSeed(code),role,round:0,hostId:role==='HOST'?mpPlayerId:null}; $('roomCodeView').textContent=multiplayerRoom.code;$('roomRole').textContent=role;$('roomPanel').hidden=false; }
 async function createRoom(){
-  try{if(!saveMpConfig())return;const code=String(Math.floor(100000+Math.random()*900000));const seed=hashSeed(code+':'+Date.now());await mpEnterRoom(code,'HOST',seed);syncRoomUrl();}
+  try{if(!saveMpConfig())return;const code=String(Math.floor(100000+Math.random()*900000));const seed=hashSeed(code+':'+Date.now());await mpEnterRoom(code,'HOST',seed);syncRoomUrl();if(srcName==='file' && A_file.ready && $('fileIn').files && $('fileIn').files[0]) mpUploadCurrentFile($('fileIn').files[0]);}
   catch(e){toast(e.message||'สร้างห้องไม่สำเร็จ');}
 }
 function syncRoomUrl(){if(!multiplayerRoom)return;const u=new URL(location.href);u.hash=new URLSearchParams({room:multiplayerRoom.code}).toString();return u.href;}
 async function joinRoom(code){code=String(code||'').replace(/\D/g,'').slice(0,6);if(!/^\d{6}$/.test(code)){toast('กรอกรหัสห้อง 6 หลัก');return;}try{if(!$('mpUrl').value.trim()||!$('mpKey').value.trim()){if(!saveMpConfig())return;}await mpEnterRoom(code,'GUEST',hashSeed(code));}catch(e){toast(e.message||'เข้าห้องไม่สำเร็จ');}}
 async function leaveRoom(){if(mpStartTimer)clearTimeout(mpStartTimer);if(mpChannel){try{await mpChannel.untrack();await mpChannel.unsubscribe();}catch(e){}mpChannel=null;}mpClient=null;multiplayerRoom=null;mpPlayers=[];noteRngState=0;$('roomPanel').hidden=true;if(location.hash)history.replaceState(null,'',location.pathname+location.search);toast('ออกจากห้องแล้ว');}
-async function mpSetReady(){if(!multiplayerRoom||!mpChannel)return;unlockMedia(act());if(!mpIsSongReady()){toast('กรุณาโหลดเพลงให้พร้อมก่อนกดพร้อม');return;}mpReady=!mpReady;try{await mpChannel.track({playerId:mpPlayerId,name:mpName(),host:false,ready:mpReady,score});}catch(e){}$('btnReadyRoom').textContent=mpReady?'ยกเลิกพร้อม':'พร้อมแล้ว';mpSend('ready',{playerId:mpPlayerId,ready:mpReady});mpRefreshPresence();}
+async function mpSetReady(){if(!multiplayerRoom||!mpChannel)return;unlockMedia(act());if(srcName==='file' && multiplayerRoom.role!=='HOST' && (!mpFileSong || !mpFileSong.url)){toast('รอ Host ส่งไฟล์ MP3 ก่อน');return;}if(!mpIsSongReady()){toast('กรุณาโหลดเพลงให้พร้อมก่อนกดพร้อม');return;}mpReady=!mpReady;try{await mpChannel.track({playerId:mpPlayerId,name:mpName(),host:false,ready:mpReady,score});}catch(e){}$('btnReadyRoom').textContent=mpReady?'ยกเลิกพร้อม':'พร้อมแล้ว';mpSend('ready',{playerId:mpPlayerId,ready:mpReady});mpRefreshPresence();}
 async function mpStartMatch(){
   if(!multiplayerRoom||multiplayerRoom.role!=='HOST') return;
   mpRefreshPresence();
@@ -583,6 +642,7 @@ async function mpStartMatch(){
   unlockMedia(act());
   const song=mpSongInfo();
   if(!mpIsSongReady()){toast('Host ต้องโหลดเพลงให้พร้อมก่อนเริ่ม');return;}
+  if(srcName==='file' && (!mpFileSong || !mpFileSong.url || mpFileTransferBusy)){toast('กำลังส่ง MP3 ให้เพื่อน กรุณารอสักครู่');return;}
   const round=(multiplayerRoom.round||0)+1;
   const startAt=Date.now()+8000;
   mpSend('room_state',mpRoomState());
@@ -1130,6 +1190,7 @@ async function loadFile(file) {
   setStatus(msg, 'ok', 'file');
   rememberSong('file', file.name, A_file.trackId, '');
   loadChartLS(true, true);
+  if(multiplayerRoom && multiplayerRoom.role==='HOST') mpUploadCurrentFile(file);
 }
 
 const ADAPTERS = { yt: A_yt, sc: A_sc, embed: A_embed, file: A_file };
@@ -1494,7 +1555,7 @@ function finish(reason) {
   for (const n of notes) {
     if (n.s === 0) { n.s = 3; stats.miss += n.d > 0 ? 2 : 1; }
   }
-  if(multiplayerRoom && mpChannel) mpSend('score',{playerId:mpPlayerId,score,combo:0,maxCombo,accuracy:accuracy(),finished:true});
+  if(multiplayerRoom && mpChannel) { mpSend('score',{playerId:mpPlayerId,score,combo:0,maxCombo,accuracy:accuracy(),finished:true}); if(multiplayerRoom.role==='HOST') mpScheduleSongCleanup(); }
   notes = []; head = 0; drawHead = 0;                    // clear whatever is left on the lanes
   combo = 0; updateHud(true);
   const a = accuracy(), rk = rankOf(a);
@@ -1729,7 +1790,11 @@ stage.addEventListener('touchstart', blockTouch, { passive: false });
 stage.addEventListener('touchmove', blockTouch, { passive: false });
 stage.addEventListener('contextmenu', e => e.preventDefault());
 stage.addEventListener('selectstart', e => e.preventDefault());
-document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'playing' || state === 'countdown')) pauseGame(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (state === 'playing' || state === 'countdown')) pauseGame();
+  if (!document.hidden) { lastFrame=performance.now(); resize(); requestAnimationFrame(()=>draw(performance.now(),0)); }
+});
+window.addEventListener('pageshow', () => { lastFrame=performance.now(); resize(); requestAnimationFrame(()=>draw(performance.now(),0)); });
 
 /* ---------- main loop ---------- */
 function tick(now, dt) {
