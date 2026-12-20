@@ -210,34 +210,37 @@ kbd{font:600 11px var(--font-display);padding:2px 6px;border-radius:5px;border:1
     </div>
 
     <div class="sec" id="multiSec">
-      <h2>เล่นกับเพื่อน · Invite Room</h2>
-      <p class="note">ตั้งค่าการเชื่อมต่อครั้งแรก จากนั้นสร้างห้องส่วนตัว ส่งลิงก์เชิญ และแข่งด้วยโน้ตชุดเดียวกัน</p>
+      <h2>เล่นกับเพื่อน</h2>
+      <p class="note">สร้างห้องแล้วส่งลิงก์ให้เพื่อน หรือใส่รหัสห้องเพื่อเข้าร่วม (2–8 คน)</p>
       <div class="panel">
-        <label class="f">ชื่อผู้เล่น<input id="mpName" type="text" maxlength="18" placeholder="ชื่อที่ใช้ในห้อง"></label>
-        <label class="f">Supabase Project URL<input id="mpUrl" type="url" placeholder="https://xxxx.supabase.co" autocomplete="url"></label>
-        <label class="f">Supabase anon / publishable key<input id="mpKey" type="password" placeholder="วาง public anon key" autocomplete="off"></label>
-        <div class="row wrap"><button class="btn sm" id="btnSaveMpConfig" type="button">บันทึกการเชื่อมต่อ</button><span class="note" id="mpConfigStatus">ยังไม่ได้ตั้งค่าเซิร์ฟเวอร์</span></div>
+        <label class="f">ชื่อผู้เล่น<input id="mpName" type="text" maxlength="18" placeholder="ใส่ชื่อของคุณ"></label>
+        <details style="margin-top:10px">
+          <summary style="cursor:pointer;color:var(--c0);font-weight:600">ตั้งค่าการเชื่อมต่อ (ตั้งค่าครั้งแรก)</summary>
+          <label class="f" style="margin-top:10px">Project URL<input id="mpUrl" type="url" value="https://qlabgggckmalnxysxdcn.supabase.co" placeholder="https://xxxx.supabase.co" autocomplete="url"></label>
+          <label class="f">Publishable Key<input id="mpKey" type="password" value="sb_publishable_aIFGjkdPvYvbbDYpoUvxHg_dJjjgWNM" placeholder="วาง public key" autocomplete="off"></label>
+          <div class="row wrap"><button class="btn sm" id="btnSaveMpConfig" type="button">บันทึก</button><span class="note" id="mpConfigStatus">ตั้งค่าไว้แล้ว · กดบันทึกหากมีการแก้ไข</span></div>
+        </details>
       </div>
       <div class="row wrap">
-        <button class="btn primary" id="btnCreateRoom" type="button">สร้างห้องเชิญเพื่อน</button>
+        <button class="btn primary" id="btnCreateRoom" type="button">＋ สร้างห้อง</button>
         <input id="joinRoomCode" class="grow" type="text" inputmode="numeric" maxlength="6" placeholder="รหัสห้อง 6 หลัก" aria-label="รหัสห้อง">
-        <button class="btn" id="btnJoinRoom" type="button">เข้าห้อง</button>
+        <button class="btn" id="btnJoinRoom" type="button">เข้าร่วม</button>
       </div>
       <div id="roomPanel" class="panel" hidden>
         <div class="row wrap" style="align-items:center;justify-content:space-between">
-          <div><div class="note">ROOM CODE</div><strong id="roomCodeView" style="font:800 24px var(--font-display);letter-spacing:.16em">------</strong></div>
+          <div><div class="note">รหัสห้อง</div><strong id="roomCodeView" style="font:800 24px var(--font-display);letter-spacing:.16em">------</strong></div>
           <span class="fname" id="roomRole">HOST</span>
         </div>
+        <button class="btn primary" id="btnCopyInvite" type="button" style="width:100%;margin-top:10px">คัดลอกลิงก์เชิญเพื่อน</button>
         <p class="note" id="roomStatus" aria-live="polite">กำลังเชื่อมต่อ...</p>
-        <div id="roomPlayers" class="panel" aria-live="polite">ยังไม่มีข้อมูลผู้เล่น</div>
+        <div id="roomPlayers" class="panel" aria-live="polite">กำลังรอผู้เล่น...</div>
         <div class="row wrap" style="margin-top:8px">
-          <button class="btn sm" id="btnCopyInvite" type="button">คัดลอกลิงก์เชิญ</button>
           <button class="btn sm" id="btnReadyRoom" type="button">พร้อมแล้ว</button>
-          <button class="btn sm primary" id="btnStartRoom" type="button">เริ่มแข่ง (Host)</button>
+          <button class="btn sm primary" id="btnStartRoom" type="button">เริ่มเกม</button>
           <button class="btn sm" id="btnLeaveRoom" type="button">ออกจากห้อง</button>
         </div>
       </div>
-      <p class="warn">การเล่นข้ามเครื่องต้องตั้งค่า Supabase URL และ public anon key บนทุกเครื่องก่อน ห้องใช้ Realtime channel ไม่ต้องสร้างตารางฐานข้อมูล แต่ต้องเปิด Realtime ในโปรเจกต์ เพลง MP3 จากเครื่อง Host ไม่ถูกส่งให้อัตโนมัติ ทุกคนต้องเลือกไฟล์เดียวกันเอง</p>
+      <p class="warn">ทุกเครื่องต้องเปิดผ่านเว็บไซต์เดียวกันและเชื่อมต่ออินเทอร์เน็ต ระบบห้องใช้ Supabase Realtime (ต้องเปิด Realtime ในโปรเจกต์) หากใช้ไฟล์ MP3 ทุกคนต้องเลือกไฟล์เดียวกันเอง</p>
     </div>
 
     <div class="sec" id="sourceSec">
@@ -557,7 +560,7 @@ async function mpEnterRoom(code,role,seed) {
     .on('broadcast',{event:'score'},({payload})=>{const p=mpPlayers.find(x=>x.playerId===payload.playerId);if(p){p.score=payload.score;p.combo=payload.combo;mpRenderPlayers();}})
     .on('broadcast',{event:'ready'},({payload})=>{const p=mpPlayers.find(x=>x.playerId===payload.playerId);if(p){p.ready=!!payload.ready;mpRenderPlayers();}})
     .on('broadcast',{event:'request_state'},()=>{if(multiplayerRoom && multiplayerRoom.role==='HOST')mpSend('room_state',mpRoomState());});
-  await new Promise((resolve,reject)=>{let settled=false;mpChannel.subscribe(async status=>{if(status==='SUBSCRIBED'&&!settled){settled=true;try{await mpChannel.track({playerId:mpPlayerId,name:mpName(),host:role==='HOST',ready:mpReady,score:0});mpRefreshPresence();resolve();}catch(e){reject(e);}}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){if(!settled){settled=true;reject(new Error('เชื่อมต่อห้องไม่สำเร็จ: '+status));}}});});
+  await new Promise((resolve,reject)=>{let settled=false;mpChannel.subscribe(async status=>{if(status==='SUBSCRIBED'&&!settled){settled=true;try{await mpChannel.track({playerId:mpPlayerId,name:mpName(),host:role==='HOST',ready:mpReady,score:0});mpRefreshPresence();if(mpPlayers.length>8){await mpChannel.untrack();await mpChannel.unsubscribe();mpChannel=null;multiplayerRoom=null;$('roomPanel').hidden=true;throw new Error('ห้องเต็มแล้ว (สูงสุด 8 คน)');}resolve();}catch(e){reject(e);}}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){if(!settled){settled=true;reject(new Error('เชื่อมต่อห้องไม่สำเร็จ: '+status));}}});});
   if(role==='HOST') mpSend('room_state',mpRoomState());
   else mpSend('request_state',{playerId:mpPlayerId});
   syncRoomUrl(); toast('เชื่อมต่อห้อง '+code+' แล้ว');
